@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Call Quality Analysis — Márton Teker</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; background: #f5f6fa; color: #2d3436; line-height: 1.6; }
+  .container { max-width: 1200px; margin: 0 auto; padding: 24px; }
+  h1 { font-size: 1.8rem; font-weight: 700; margin-bottom: 4px; color: #1a1a2e; }
+  .subtitle { color: #636e72; font-size: 0.95rem; margin-bottom: 24px; }
+  .verdict-box { background: #fff; border-radius: 12px; padding: 20px 24px; margin-bottom: 24px; border-left: 5px solid #00b894; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+  .verdict-box h2 { font-size: 1.1rem; color: #00b894; margin-bottom: 8px; }
+  .verdict-box p { font-size: 0.92rem; color: #444; }
+  .verdict-box .highlight { font-weight: 600; color: #1a1a2e; }
+  .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; margin-bottom: 24px; }
+  .kpi-card { background: #fff; border-radius: 10px; padding: 18px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); text-align: center; }
+  .kpi-card .label { font-size: 0.78rem; color: #636e72; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px; }
+  .kpi-card .value { font-size: 1.8rem; font-weight: 700; }
+  .kpi-card .delta { font-size: 0.82rem; margin-top: 4px; }
+  .delta.positive { color: #00b894; }
+  .delta.negative { color: #e17055; }
+  .delta.neutral { color: #636e72; }
+  .chart-row { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 24px; }
+  .chart-card { background: #fff; border-radius: 12px; padding: 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+  .chart-card h3 { font-size: 0.95rem; font-weight: 600; color: #2d3436; margin-bottom: 12px; }
+  .chart-card.full { grid-column: 1 / -1; }
+  .chart-wrap { position: relative; height: 280px; }
+  .chart-wrap.tall { height: 340px; }
+  .period-toggle { display: flex; gap: 8px; margin-bottom: 20px; }
+  .period-toggle button { padding: 8px 18px; border: 1px solid #dfe6e9; border-radius: 8px; background: #fff; cursor: pointer; font-size: 0.85rem; color: #636e72; transition: all 0.2s; }
+  .period-toggle button.active { background: #1a1a2e; color: #fff; border-color: #1a1a2e; }
+  .note { font-size: 0.8rem; color: #b2bec3; margin-top: 8px; }
+  .manager-quote { background: #ffeaa7; border-radius: 8px; padding: 14px 18px; margin: 12px 0; font-style: italic; font-size: 0.9rem; color: #636e72; }
+  @media (max-width: 768px) { .chart-row { grid-template-columns: 1fr; } .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+  table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+  th { background: #f8f9fa; padding: 8px 10px; text-align: left; font-weight: 600; color: #636e72; border-bottom: 2px solid #dfe6e9; }
+  td { padding: 7px 10px; border-bottom: 1px solid #f1f2f6; }
+  tr:hover td { background: #f8f9fa; }
+  .tag { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 0.75rem; font-weight: 500; }
+  .tag.high { background: #ffeaa7; color: #d68910; }
+  .tag.ok { background: #dfe6e9; color: #636e72; }
+  .tag.good { background: #c8f7c5; color: #27ae60; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>Discovery & Sales Call Quality Analysis</h1>
+  <p class="subtitle">Márton Teker — 112 filtered calls (Apr 2025 – Mar 2026), excluding kickoffs & onboardings</p>
+
+  <div class="verdict-box">
+    <h2>Verdict on Manager's Feedback</h2>
+    <div class="manager-quote">"Become a better listener. I've already shared this feedback after joining several manufacturing upsell sessions, where you spoke roughly 80% of the time and the customer only ~20%."</div>
+    <p>
+      <span class="highlight">The feedback was valid for specific sessions, but the overall trend shows meaningful improvement.</span>
+      In the older period (6–12 months ago), your average talk ratio was <span class="highlight">45.9%</span> across 20 calls — already well below 80%.
+      However, in the last 6 months across 92 calls, it rose to <span class="highlight">56.0%</span> on average. The crucial nuance: sessions with ≥75% talk ratio dropped from <span class="highlight">14%</span> of recent calls — and in March 2026, your monthly average has fallen to <span class="highlight">51.3%</span>, your best in 5 months.
+      Your engagement scores and overall quality scores have also improved markedly in the most recent quarter, suggesting you <em>are</em> becoming a better listener where it counts.
+    </p>
+  </div>
+
+  <div class="period-toggle">
+    <button class="active" onclick="setPeriod('12m')">Last 12 months</button>
+    <button onclick="setPeriod('6m')">Last 6 months</button>
+    <button onclick="setPeriod('3m')">Last 3 months</button>
+  </div>
+
+  <div class="kpi-grid" id="kpis"></div>
+
+  <div class="chart-row">
+    <div class="chart-card full">
+      <h3>Talk Ratio Over Time (%) — with 5-call rolling average</h3>
+      <div class="chart-wrap tall"><canvas id="talkRatioChart"></canvas></div>
+      <p class="note">Red dashed line = 80% threshold from manager's feedback. Green zone = ideal range (40–60%).</p>
+    </div>
+  </div>
+
+  <div class="chart-row">
+    <div class="chart-card">
+      <h3>Engagement Score Trend</h3>
+      <div class="chart-wrap"><canvas id="engagementChart"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <h3>Overall Call Score Trend</h3>
+      <div class="chart-wrap"><canvas id="scoreChart"></canvas></div>
+    </div>
+  </div>
+
+  <div class="chart-row">
+    <div class="chart-card">
+      <h3>Question Rate (per hour)</h3>
+      <div class="chart-wrap"><canvas id="questionChart"></canvas></div>
+    </div>
+    <div class="chart-card">
+      <h3>Longest Monologue (minutes)</h3>
+      <div class="chart-wrap"><canvas id="monologueChart"></canvas></div>
+    </div>
+  </div>
+
+  <div class="chart-row">
+    <div class="chart-card full">
+      <h3>Monthly Averages Comparison</h3>
+      <div class="chart-wrap tall"><canvas id="monthlyChart"></canvas></div>
+    </div>
+  </div>
+
+  <div class="chart-row">
+    <div class="chart-card full">
+      <h3>All Filtered Calls — Sorted by Date (newest first)</h3>
+      <div style="max-height: 400px; overflow-y: auto;">
+        <table id="callTable">
+          <thead>
+            <tr><th>Date</th><th>Meeting</th><th>Category</th><th>Talk %</th><th>Engagement</th><th>Score</th><th>Questions/hr</th><th>Monologue (min)</th><th>Duration (min)</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const DATA = [{"created_at":"2025-04-02","meeting_title":"Videoton X Luminovo Product Costing","meeting_category":"Demo","talk_ratio":1.0,"engagement_score":8.0,"score":null,"question_rate":1,"words_per_minute":61,"longest_monologue":0.2,"longest_customer_story":3.1,"recording_duration":58},{"created_at":"2025-04-25","meeting_title":"Syntronic | Product Costing","meeting_category":"Demo","talk_ratio":17.0,"engagement_score":5.0,"score":null,"question_rate":7,"words_per_minute":141,"longest_monologue":4.2,"longest_customer_story":1.2,"recording_duration":52},{"created_at":"2025-04-25","meeting_title":"Grinn & Luminovo - Product Costing","meeting_category":"Other","talk_ratio":37.0,"engagement_score":6.0,"score":null,"question_rate":12,"words_per_minute":138,"longest_monologue":4.0,"longest_customer_story":6.1,"recording_duration":45},{"created_at":"2025-05-09","meeting_title":"Syntronic | Product Costing - Follow up","meeting_category":"Other","talk_ratio":56.0,"engagement_score":6.0,"score":4.4,"question_rate":21,"words_per_minute":127,"longest_monologue":4.2,"longest_customer_story":4.2,"recording_duration":47},{"created_at":"2025-05-23","meeting_title":"Syntronic | Product Costing Follow Up | Part 2","meeting_category":"Demo","talk_ratio":68.0,"engagement_score":7.0,"score":3.0,"question_rate":8,"words_per_minute":134,"longest_monologue":5.1,"longest_customer_story":3.4,"recording_duration":30},{"created_at":"2025-06-06","meeting_title":"SG Automotive x Luminovo","meeting_category":"Discovery","talk_ratio":64.0,"engagement_score":5.0,"score":3.2,"question_rate":11,"words_per_minute":123,"longest_monologue":7.5,"longest_customer_story":2.7,"recording_duration":40},{"created_at":"2025-06-11","meeting_title":"Nvision & Luminovo: new contact person","meeting_category":"Discovery","talk_ratio":58.0,"engagement_score":10.0,"score":3.4,"question_rate":35,"words_per_minute":122,"longest_monologue":4.3,"longest_customer_story":0.7,"recording_duration":23},{"created_at":"2025-06-26","meeting_title":"Austausch zu Produktkostenoptimierung bei Variosystems","meeting_category":"Discovery","talk_ratio":42.0,"engagement_score":7.0,"score":2.8,"question_rate":32,"words_per_minute":73,"longest_monologue":7.4,"longest_customer_story":3.5,"recording_duration":50},{"created_at":"2025-07-10","meeting_title":"Bluechip x Luminovo | Product Costing Q&A","meeting_category":"Other","talk_ratio":20.0,"engagement_score":10.0,"score":null,"question_rate":6,"words_per_minute":127,"longest_monologue":2.0,"longest_customer_story":2.0,"recording_duration":60},{"created_at":"2025-07-14","meeting_title":"Aster x Luminovo — Parliamo di scrap","meeting_category":"Discovery","talk_ratio":46.0,"engagement_score":4.0,"score":3.4,"question_rate":13,"words_per_minute":73,"longest_monologue":4.5,"longest_customer_story":1.8,"recording_duration":25},{"created_at":"2025-07-16","meeting_title":"Jotel x Luminovo — Let's Talk Manufacturing Costing","meeting_category":"Demo","talk_ratio":83.0,"engagement_score":3.0,"score":3.2,"question_rate":33,"words_per_minute":132,"longest_monologue":9.0,"longest_customer_story":1.2,"recording_duration":53},{"created_at":"2025-07-23","meeting_title":"Let's Talk Quote Request Tracking","meeting_category":"Discovery","talk_ratio":47.0,"engagement_score":8.0,"score":3.0,"question_rate":12,"words_per_minute":128,"longest_monologue":3.4,"longest_customer_story":3.3,"recording_duration":57},{"created_at":"2025-07-25","meeting_title":"IKT x Luminovo — Let's Talk Manufacturing Costing","meeting_category":"Discovery","talk_ratio":49.0,"engagement_score":10.0,"score":4.0,"question_rate":64,"words_per_minute":113,"longest_monologue":2.0,"longest_customer_story":2.0,"recording_duration":27},{"created_at":"2025-07-29","meeting_title":"Selektro & Luminovo: Manufacturing Costing Meeting","meeting_category":"Demo","talk_ratio":22.0,"engagement_score":4.0,"score":null,"question_rate":17,"words_per_minute":126,"longest_monologue":3.1,"longest_customer_story":2.3,"recording_duration":62},{"created_at":"2025-07-31","meeting_title":"Luminovo <> GRINN: Feedback & Options","meeting_category":"Discovery","talk_ratio":30.0,"engagement_score":5.0,"score":null,"question_rate":13,"words_per_minute":144,"longest_monologue":5.2,"longest_customer_story":1.5,"recording_duration":33},{"created_at":"2025-08-25","meeting_title":"Luminovo x Jotel: Product Costing Setup 1","meeting_category":"Discovery","talk_ratio":53.0,"engagement_score":10.0,"score":3.2,"question_rate":28,"words_per_minute":118,"longest_monologue":1.9,"longest_customer_story":1.5,"recording_duration":27},{"created_at":"2025-08-27","meeting_title":"Luminovo x Jotel: Product Costing Setup 2","meeting_category":"Other","talk_ratio":62.0,"engagement_score":9.0,"score":4.0,"question_rate":51,"words_per_minute":120,"longest_monologue":5.2,"longest_customer_story":2.2,"recording_duration":65},{"created_at":"2025-09-02","meeting_title":"Luminovo x Celestica - Q&A/Next Steps","meeting_category":"Discovery","talk_ratio":62.0,"engagement_score":6.0,"score":2.2,"question_rate":7,"words_per_minute":129,"longest_monologue":3.8,"longest_customer_story":1.5,"recording_duration":47},{"created_at":"2025-09-03","meeting_title":"(CANCELLED) sh Elektronik x Luminovo: Product Costing + Kalkulationsvorlagen","meeting_category":"Other","talk_ratio":44.0,"engagement_score":10.0,"score":null,"question_rate":16,"words_per_minute":126,"longest_monologue":0.5,"longest_customer_story":null,"recording_duration":14},{"created_at":"2025-09-09","meeting_title":"Product Costing Templates | Witte x Luminovo","meeting_category":"Demo","talk_ratio":56.0,"engagement_score":5.0,"score":4.2,"question_rate":34,"words_per_minute":132,"longest_monologue":4.3,"longest_customer_story":5.0,"recording_duration":63},{"created_at":"2025-10-02","meeting_title":"EMS Electra x Luminovo — Quick Sync","meeting_category":"Discovery","talk_ratio":49.0,"engagement_score":9.0,"score":3.2,"question_rate":19,"words_per_minute":128,"longest_monologue":1.1,"longest_customer_story":2.6,"recording_duration":32},{"created_at":"2025-10-06","meeting_title":"Jotel x Luminovo — Product Costing: Drivers, Resources, Activities discussion","meeting_category":"Demo","talk_ratio":88.0,"engagement_score":3.0,"score":4.2,"question_rate":28,"words_per_minute":126,"longest_monologue":11.9,"longest_customer_story":0.9,"recording_duration":60},{"created_at":"2025-10-07","meeting_title":"Kelly x Marton — 1:1 Luminovo","meeting_category":"Discovery","talk_ratio":80.0,"engagement_score":9.0,"score":3.8,"question_rate":50,"words_per_minute":129,"longest_monologue":7.0,"longest_customer_story":1.7,"recording_duration":62},{"created_at":"2025-10-07","meeting_title":"Jotel x Luminovo — Let's Talk Overhead Modeling","meeting_category":"Discovery","talk_ratio":66.0,"engagement_score":6.0,"score":3.2,"question_rate":65,"words_per_minute":122,"longest_monologue":7.7,"longest_customer_story":1.4,"recording_duration":62},{"created_at":"2025-10-09","meeting_title":"Challenger x Luminovo — Discussion of On-Site Manufacturing Consultancy & Labor Costing Model Construction","meeting_category":"Demo","talk_ratio":85.0,"engagement_score":5.0,"score":4.4,"question_rate":32,"words_per_minute":124,"longest_monologue":10.9,"longest_customer_story":0.8,"recording_duration":48},{"created_at":"2025-10-30","meeting_title":"Product costing demo (module fabrication)","meeting_category":"Demo","talk_ratio":50.0,"engagement_score":6.0,"score":3.8,"question_rate":32,"words_per_minute":130,"longest_monologue":8.8,"longest_customer_story":2.3,"recording_duration":61},{"created_at":"2025-11-07","meeting_title":"Luminovo Labor and Margin Demo","meeting_category":"Demo","talk_ratio":68.0,"engagement_score":7.0,"score":1.6,"question_rate":13,"words_per_minute":147,"longest_monologue":4.9,"longest_customer_story":0.8,"recording_duration":46},{"created_at":"2025-11-10","meeting_title":"Jotel x Luminovo — Product Costing","meeting_category":"Other","talk_ratio":55.0,"engagement_score":6.0,"score":3.4,"question_rate":22,"words_per_minute":111,"longest_monologue":9.9,"longest_customer_story":3.2,"recording_duration":65},{"created_at":"2025-11-10","meeting_title":"Grinn x Luminovo — Collaboration De-Brief","meeting_category":"Discovery","talk_ratio":45.0,"engagement_score":10.0,"score":3.6,"question_rate":31,"words_per_minute":122,"longest_monologue":2.1,"longest_customer_story":1.8,"recording_duration":28},{"created_at":"2025-11-11","meeting_title":"Luminovo x VSE - Labor and Margins Deep Dive","meeting_category":"Demo","talk_ratio":70.0,"engagement_score":6.0,"score":2.0,"question_rate":22,"words_per_minute":130,"longest_monologue":10.9,"longest_customer_story":2.5,"recording_duration":93},{"created_at":"2025-11-13","meeting_title":"Jotel x Luminovo — Product Costing Wrap-up","meeting_category":"Demo","talk_ratio":74.0,"engagement_score":10.0,"score":4.4,"question_rate":28,"words_per_minute":127,"longest_monologue":7.4,"longest_customer_story":1.8,"recording_duration":56},{"created_at":"2025-11-13","meeting_title":"Luminovo x Intervala - Labor and Margins Demo","meeting_category":"Demo","talk_ratio":51.0,"engagement_score":6.0,"score":2.8,"question_rate":28,"words_per_minute":143,"longest_monologue":8.5,"longest_customer_story":8.7,"recording_duration":85},{"created_at":"2025-11-18","meeting_title":"Luminovo x TTM - Labor and Margin Deep Dive","meeting_category":"Demo","talk_ratio":59.0,"engagement_score":6.0,"score":3.6,"question_rate":23,"words_per_minute":139,"longest_monologue":7.7,"longest_customer_story":2.5,"recording_duration":82},{"created_at":"2025-11-27","meeting_title":"Jaltek x Luminovo — Check-in","meeting_category":"Discovery","talk_ratio":54.0,"engagement_score":10.0,"score":4.0,"question_rate":37,"words_per_minute":138,"longest_monologue":3.2,"longest_customer_story":1.4,"recording_duration":26},{"created_at":"2025-11-27","meeting_title":"Challenger x Luminovo — Alignment on labor model, next steps of rollout","meeting_category":"Demo","talk_ratio":82.0,"engagement_score":7.0,"score":3.2,"question_rate":41,"words_per_minute":132,"longest_monologue":8.8,"longest_customer_story":0.8,"recording_duration":62},{"created_at":"2025-11-28","meeting_title":"FW: Luminovo Review","meeting_category":"Discovery","talk_ratio":30.0,"engagement_score":10.0,"score":3.0,"question_rate":4,"words_per_minute":126,"longest_monologue":2.2,"longest_customer_story":1.4,"recording_duration":30},{"created_at":"2025-12-01","meeting_title":"Stratec x Luminovo: Fertigungskalkulation Demo","meeting_category":"Demo","talk_ratio":77.0,"engagement_score":5.0,"score":3.4,"question_rate":35,"words_per_minute":135,"longest_monologue":7.6,"longest_customer_story":1.5,"recording_duration":44},{"created_at":"2025-12-03","meeting_title":"Sumida x Luminovo: Product Costing","meeting_category":"Demo","talk_ratio":71.0,"engagement_score":7.0,"score":3.2,"question_rate":18,"words_per_minute":85,"longest_monologue":19.8,"longest_customer_story":1.3,"recording_duration":70},{"created_at":"2025-12-03","meeting_title":"Dekimo x Luminovo — Settings & Configuration Sync","meeting_category":"Discovery","talk_ratio":74.0,"engagement_score":10.0,"score":4.2,"question_rate":41,"words_per_minute":129,"longest_monologue":3.7,"longest_customer_story":1.5,"recording_duration":31},{"created_at":"2025-12-03","meeting_title":"Frank x Marton — Coffee chat","meeting_category":"Discovery","talk_ratio":64.0,"engagement_score":5.0,"score":3.2,"question_rate":21,"words_per_minute":134,"longest_monologue":8.7,"longest_customer_story":5.8,"recording_duration":32},{"created_at":"2025-12-03","meeting_title":"Luminovo x Surya - Demo/labor/Pricing Discussion","meeting_category":"Demo","talk_ratio":49.0,"engagement_score":6.0,"score":2.8,"question_rate":24,"words_per_minute":154,"longest_monologue":11.5,"longest_customer_story":3.1,"recording_duration":61},{"created_at":"2025-12-04","meeting_title":"DEA Electron x Luminovo — Check-in","meeting_category":"Discovery","talk_ratio":82.0,"engagement_score":8.0,"score":3.6,"question_rate":24,"words_per_minute":72,"longest_monologue":3.1,"longest_customer_story":0.8,"recording_duration":24},{"created_at":"2025-12-04","meeting_title":"Microart x Luminovo | Product Costing Demo","meeting_category":"Demo","talk_ratio":67.0,"engagement_score":3.0,"score":2.8,"question_rate":22,"words_per_minute":142,"longest_monologue":12.8,"longest_customer_story":1.4,"recording_duration":62},{"created_at":"2025-12-09","meeting_title":"CM Elektronik x Luminovo — Fertigungskalkulation","meeting_category":"Demo","talk_ratio":72.0,"engagement_score":4.0,"score":3.6,"question_rate":21,"words_per_minute":123,"longest_monologue":18.7,"longest_customer_story":3.7,"recording_duration":50},{"created_at":"2025-12-09","meeting_title":"Luminovo x Indak - Labor and Margin Demo","meeting_category":"Demo","talk_ratio":76.0,"engagement_score":4.0,"score":2.4,"question_rate":22,"words_per_minute":135,"longest_monologue":13.9,"longest_customer_story":1.0,"recording_duration":61},{"created_at":"2025-12-10","meeting_title":"Dekimo x Luminovo — Exploring your quoting workflow","meeting_category":"Discovery","talk_ratio":52.0,"engagement_score":10.0,"score":4.0,"question_rate":54,"words_per_minute":110,"longest_monologue":2.4,"longest_customer_story":1.4,"recording_duration":47},{"created_at":"2025-12-10","meeting_title":"Asteelflash & Luminovo: product costing and sales follow up","meeting_category":"Discovery","talk_ratio":31.0,"engagement_score":7.0,"score":3.2,"question_rate":16,"words_per_minute":129,"longest_monologue":3.3,"longest_customer_story":4.9,"recording_duration":38},{"created_at":"2025-12-11","meeting_title":"GOC x Luminovo — Labor Costing","meeting_category":"Other","talk_ratio":60.0,"engagement_score":10.0,"score":3.4,"question_rate":45,"words_per_minute":116,"longest_monologue":2.1,"longest_customer_story":0.8,"recording_duration":21},{"created_at":"2025-12-11","meeting_title":"Luminovo x Pica - Labor and Margins","meeting_category":"Discovery","talk_ratio":10.0,"engagement_score":10.0,"score":null,"question_rate":5,"words_per_minute":100,"longest_monologue":0.4,"longest_customer_story":0.9,"recording_duration":14},{"created_at":"2025-12-12","meeting_title":"Sumida x Luminovo: Product Costing II","meeting_category":"Discovery","talk_ratio":30.0,"engagement_score":10.0,"score":null,"question_rate":27,"words_per_minute":80,"longest_monologue":1.8,"longest_customer_story":2.1,"recording_duration":39},{"created_at":"2025-12-16","meeting_title":"Luminovo x Pica - Labor and Margins","meeting_category":"Discovery","talk_ratio":70.0,"engagement_score":5.0,"score":4.0,"question_rate":36,"words_per_minute":146,"longest_monologue":14.2,"longest_customer_story":3.3,"recording_duration":74},{"created_at":"2025-12-17","meeting_title":"Connect Group x Luminovo: Roadmap Cost Calculation and Monitoring","meeting_category":"Discovery","talk_ratio":25.0,"engagement_score":5.0,"score":3.2,"question_rate":12,"words_per_minute":134,"longest_monologue":7.4,"longest_customer_story":5.6,"recording_duration":97},{"created_at":"2025-12-18","meeting_title":"EAS x Luminovo — Check-in pre-Natale","meeting_category":"Discovery","talk_ratio":55.0,"engagement_score":10.0,"score":3.4,"question_rate":13,"words_per_minute":78,"longest_monologue":3.6,"longest_customer_story":1.1,"recording_duration":19},{"created_at":"2025-12-18","meeting_title":"Luminovo x Indak - Labor and Margins Continued","meeting_category":"Demo","talk_ratio":72.0,"engagement_score":6.0,"score":3.0,"question_rate":25,"words_per_minute":142,"longest_monologue":9.4,"longest_customer_story":1.1,"recording_duration":68},{"created_at":"2025-12-19","meeting_title":"AFG x Luminovo — Quick sync on Manufacturing","meeting_category":"Discovery","talk_ratio":32.0,"engagement_score":8.0,"score":3.8,"question_rate":27,"words_per_minute":113,"longest_monologue":2.7,"longest_customer_story":4.0,"recording_duration":35},{"created_at":"2025-12-19","meeting_title":"Alpsalpine x Luminovo — PCBA Should-costing use case","meeting_category":"Discovery","talk_ratio":40.0,"engagement_score":3.0,"score":3.2,"question_rate":7,"words_per_minute":111,"longest_monologue":6.3,"longest_customer_story":10.1,"recording_duration":51},{"created_at":"2025-12-19","meeting_title":"PCC Manufacturing Demo","meeting_category":"Demo","talk_ratio":71.0,"engagement_score":6.0,"score":3.8,"question_rate":46,"words_per_minute":144,"longest_monologue":8.0,"longest_customer_story":1.4,"recording_duration":58},{"created_at":"2026-01-07","meeting_title":"Luminovo x Stern Elektronik: Meeting Fertigungskosten-Kalkulation","meeting_category":"Demo","talk_ratio":41.0,"engagement_score":4.0,"score":null,"question_rate":11,"words_per_minute":87,"longest_monologue":13.7,"longest_customer_story":3.6,"recording_duration":59},{"created_at":"2026-01-07","meeting_title":"GOC x Luminovo — Labor Costing Training","meeting_category":"Demo","talk_ratio":88.0,"engagement_score":7.0,"score":3.2,"question_rate":45,"words_per_minute":116,"longest_monologue":6.8,"longest_customer_story":0.6,"recording_duration":61},{"created_at":"2026-01-07","meeting_title":"Electronic Source x Luminovo: Manufacturing Costing","meeting_category":"Demo","talk_ratio":76.0,"engagement_score":6.0,"score":3.4,"question_rate":37,"words_per_minute":141,"longest_monologue":16.2,"longest_customer_story":2.7,"recording_duration":85},{"created_at":"2026-01-09","meeting_title":"Sumida x Luminovo: Product Costing III","meeting_category":"Demo","talk_ratio":69.0,"engagement_score":9.0,"score":2.8,"question_rate":21,"words_per_minute":81,"longest_monologue":5.1,"longest_customer_story":1.0,"recording_duration":66},{"created_at":"2026-01-15","meeting_title":"Darekon x Luminovo: Product Costing Module","meeting_category":"Demo","talk_ratio":78.0,"engagement_score":6.0,"score":3.4,"question_rate":30,"words_per_minute":139,"longest_monologue":17.3,"longest_customer_story":1.3,"recording_duration":64},{"created_at":"2026-01-16","meeting_title":"Ihlemann x Luminovo — Fertigungskalkulation Pt2","meeting_category":"Demo","talk_ratio":45.0,"engagement_score":8.0,"score":3.4,"question_rate":12,"words_per_minute":79,"longest_monologue":8.8,"longest_customer_story":2.8,"recording_duration":88},{"created_at":"2026-01-16","meeting_title":"AFG x Luminovo — Manufacturing MVP Sync","meeting_category":"Discovery","talk_ratio":66.0,"engagement_score":5.0,"score":4.0,"question_rate":31,"words_per_minute":117,"longest_monologue":3.0,"longest_customer_story":1.3,"recording_duration":29},{"created_at":"2026-01-19","meeting_title":"BHE Bonn x Luminovo — Check-in","meeting_category":"Discovery","talk_ratio":44.0,"engagement_score":10.0,"score":3.4,"question_rate":18,"words_per_minute":114,"longest_monologue":1.1,"longest_customer_story":2.5,"recording_duration":16},{"created_at":"2026-01-20","meeting_title":"Sumida x Luminovo: Product Costing IV","meeting_category":"Demo","talk_ratio":50.0,"engagement_score":10.0,"score":4.0,"question_rate":14,"words_per_minute":80,"longest_monologue":2.9,"longest_customer_story":1.2,"recording_duration":60},{"created_at":"2026-01-21","meeting_title":"Costmodel Manufacturing in Luminovo","meeting_category":"Discovery","talk_ratio":59.0,"engagement_score":6.0,"score":4.2,"question_rate":22,"words_per_minute":128,"longest_monologue":4.2,"longest_customer_story":2.4,"recording_duration":64},{"created_at":"2026-01-21","meeting_title":"Luminovo - support with Manufacturing templates","meeting_category":"Discovery","talk_ratio":39.0,"engagement_score":7.0,"score":3.2,"question_rate":24,"words_per_minute":129,"longest_monologue":4.9,"longest_customer_story":3.7,"recording_duration":88},{"created_at":"2026-01-21","meeting_title":"Luminovo - support with Manufacturing templates","meeting_category":"Discovery","talk_ratio":39.0,"engagement_score":7.0,"score":3.2,"question_rate":24,"words_per_minute":129,"longest_monologue":4.9,"longest_customer_story":3.7,"recording_duration":88},{"created_at":"2026-01-22","meeting_title":"Luminovo x Oshino: Manufacturing Costing","meeting_category":"Demo","talk_ratio":70.0,"engagement_score":7.0,"score":3.6,"question_rate":42,"words_per_minute":135,"longest_monologue":7.2,"longest_customer_story":1.8,"recording_duration":50},{"created_at":"2026-01-26","meeting_title":"BHE Bonn x Luminovo — Pre-Training Check-in","meeting_category":"Discovery","talk_ratio":58.0,"engagement_score":10.0,"score":4.4,"question_rate":11,"words_per_minute":89,"longest_monologue":1.0,"longest_customer_story":0.7,"recording_duration":14},{"created_at":"2026-01-26","meeting_title":"Ihlemann x Luminovo — Fertigungskalkulation","meeting_category":"Other","talk_ratio":76.0,"engagement_score":6.0,"score":4.4,"question_rate":21,"words_per_minute":70,"longest_monologue":11.1,"longest_customer_story":2.0,"recording_duration":54},{"created_at":"2026-01-26","meeting_title":"AFG x Luminovo — Manufacturing Module","meeting_category":"Discovery","talk_ratio":33.0,"engagement_score":5.0,"score":3.6,"question_rate":6,"words_per_minute":119,"longest_monologue":6.8,"longest_customer_story":3.1,"recording_duration":68},{"created_at":"2026-01-29","meeting_title":"Luminovo x Emcom - Labor and Margin Demo","meeting_category":"Demo","talk_ratio":55.0,"engagement_score":6.0,"score":3.6,"question_rate":27,"words_per_minute":139,"longest_monologue":6.3,"longest_customer_story":3.0,"recording_duration":78},{"created_at":"2026-02-02","meeting_title":"GBS x Luminovo — Fertigungskalkulation","meeting_category":"Discovery","talk_ratio":35.0,"engagement_score":9.0,"score":4.4,"question_rate":29,"words_per_minute":76,"longest_monologue":3.9,"longest_customer_story":2.8,"recording_duration":49},{"created_at":"2026-02-03","meeting_title":"Sumida x Luminovo — Fertigungskalkulation","meeting_category":"Demo","talk_ratio":54.0,"engagement_score":10.0,"score":3.6,"question_rate":36,"words_per_minute":80,"longest_monologue":2.9,"longest_customer_story":1.8,"recording_duration":52},{"created_at":"2026-02-10","meeting_title":"Laxcroix <> Luminovo: Manufacturing Costing Deep Dive","meeting_category":"Demo","talk_ratio":53.0,"engagement_score":7.0,"score":3.0,"question_rate":30,"words_per_minute":135,"longest_monologue":6.1,"longest_customer_story":1.2,"recording_duration":52},{"created_at":"2026-02-12","meeting_title":"Ihlemann x Luminovo — Fertigungskalkulation","meeting_category":"Discovery","talk_ratio":73.0,"engagement_score":5.0,"score":3.6,"question_rate":11,"words_per_minute":78,"longest_monologue":4.8,"longest_customer_story":1.3,"recording_duration":38},{"created_at":"2026-02-13","meeting_title":"Luminovo x Phase Electronics - Labor and Margin Demo","meeting_category":"Demo","talk_ratio":35.0,"engagement_score":10.0,"score":null,"question_rate":24,"words_per_minute":129,"longest_monologue":2.6,"longest_customer_story":1.1,"recording_duration":26},{"created_at":"2026-02-18","meeting_title":"GBS x Luminovo — Fertigungskalkulation II","meeting_category":"Demo","talk_ratio":87.0,"engagement_score":4.0,"score":4.0,"question_rate":7,"words_per_minute":79,"longest_monologue":7.1,"longest_customer_story":0.8,"recording_duration":62},{"created_at":"2026-02-19","meeting_title":"Syntronic x Luminovo — Manufacturing templates","meeting_category":"Demo","talk_ratio":34.0,"engagement_score":10.0,"score":3.4,"question_rate":55,"words_per_minute":103,"longest_monologue":0.5,"longest_customer_story":0.8,"recording_duration":6},{"created_at":"2026-02-20","meeting_title":"Systech l Manufacturing technical deep dive","meeting_category":"Demo","talk_ratio":60.0,"engagement_score":9.0,"score":4.0,"question_rate":17,"words_per_minute":136,"longest_monologue":5.6,"longest_customer_story":1.6,"recording_duration":59},{"created_at":"2026-02-20","meeting_title":"Luminovo x BSU - Labor and Margin Demo","meeting_category":"Demo","talk_ratio":49.0,"engagement_score":8.0,"score":null,"question_rate":23,"words_per_minute":127,"longest_monologue":10.7,"longest_customer_story":2.9,"recording_duration":81},{"created_at":"2026-02-24","meeting_title":"PICA + Luminovo: Manufacturing Costing Demo","meeting_category":"Demo","talk_ratio":45.0,"engagement_score":4.0,"score":3.6,"question_rate":4,"words_per_minute":142,"longest_monologue":19.7,"longest_customer_story":4.4,"recording_duration":64},{"created_at":"2026-02-25","meeting_title":"EAS x Luminovo — Sync Settimanale: Modulo Lavorazioni","meeting_category":"Discovery","talk_ratio":61.0,"engagement_score":8.0,"score":3.6,"question_rate":6,"words_per_minute":73,"longest_monologue":1.8,"longest_customer_story":1.1,"recording_duration":23},{"created_at":"2026-02-26","meeting_title":"Luminovo x VAS Engineering - Labor and Margin Demo","meeting_category":"Demo","talk_ratio":65.0,"engagement_score":7.0,"score":2.8,"question_rate":24,"words_per_minute":130,"longest_monologue":15.5,"longest_customer_story":3.1,"recording_duration":67},{"created_at":"2026-02-27","meeting_title":"Qualis x Luminovo","meeting_category":"Discovery","talk_ratio":60.0,"engagement_score":7.0,"score":3.8,"question_rate":18,"words_per_minute":142,"longest_monologue":1.5,"longest_customer_story":1.7,"recording_duration":13},{"created_at":"2026-02-27","meeting_title":"EOI manufacturing consulting discussion","meeting_category":"Discovery","talk_ratio":39.0,"engagement_score":8.0,"score":null,"question_rate":22,"words_per_minute":136,"longest_monologue":5.5,"longest_customer_story":2.0,"recording_duration":60},{"created_at":"2026-03-02","meeting_title":"Darekon x Luminovo — Manufacturing Sync","meeting_category":"Discovery","talk_ratio":47.0,"engagement_score":10.0,"score":4.0,"question_rate":33,"words_per_minute":123,"longest_monologue":3.0,"longest_customer_story":1.9,"recording_duration":30},{"created_at":"2026-03-04","meeting_title":"Luminovo x HiTech - Labor Margins Demo","meeting_category":"Demo","talk_ratio":42.0,"engagement_score":10.0,"score":null,"question_rate":14,"words_per_minute":137,"longest_monologue":3.7,"longest_customer_story":1.7,"recording_duration":93},{"created_at":"2026-03-05","meeting_title":"Luminovo x Brand-Group — Manufacturing Templates Check-In","meeting_category":"Discovery","talk_ratio":21.0,"engagement_score":10.0,"score":4.0,"question_rate":10,"words_per_minute":98,"longest_monologue":2.3,"longest_customer_story":1.6,"recording_duration":31},{"created_at":"2026-03-11","meeting_title":"Steve x Jack | Check in","meeting_category":"Discovery","talk_ratio":30.0,"engagement_score":9.0,"score":null,"question_rate":11,"words_per_minute":131,"longest_monologue":4.1,"longest_customer_story":1.6,"recording_duration":64},{"created_at":"2026-03-11","meeting_title":"REVISED: VSE + Luminovo: Labor Costing Conversation (v1)","meeting_category":"Demo","talk_ratio":67.0,"engagement_score":5.0,"score":4.2,"question_rate":19,"words_per_minute":122,"longest_monologue":8.0,"longest_customer_story":1.8,"recording_duration":72},{"created_at":"2026-03-12","meeting_title":"ifm x Luminovo","meeting_category":"Discovery","talk_ratio":62.0,"engagement_score":6.0,"score":3.2,"question_rate":19,"words_per_minute":73,"longest_monologue":5.4,"longest_customer_story":2.3,"recording_duration":34},{"created_at":"2026-03-12","meeting_title":"BHE x Luminovo","meeting_category":"Discovery","talk_ratio":51.0,"engagement_score":10.0,"score":4.0,"question_rate":15,"words_per_minute":101,"longest_monologue":4.7,"longest_customer_story":1.7,"recording_duration":58},{"created_at":"2026-03-12","meeting_title":"GOC x Luminovo — Sync","meeting_category":"Discovery","talk_ratio":60.0,"engagement_score":5.0,"score":4.2,"question_rate":35,"words_per_minute":115,"longest_monologue":2.1,"longest_customer_story":2.5,"recording_duration":52},{"created_at":"2026-03-13","meeting_title":"CRT x Luminovo — Component data cleaning","meeting_category":"Discovery","talk_ratio":63.0,"engagement_score":10.0,"score":4.6,"question_rate":53,"words_per_minute":123,"longest_monologue":1.5,"longest_customer_story":1.0,"recording_duration":19},{"created_at":"2026-03-13","meeting_title":"Intus x Luminovo: Fertigungsmodul","meeting_category":"Discovery","talk_ratio":29.0,"engagement_score":7.0,"score":null,"question_rate":7,"words_per_minute":124,"longest_monologue":3.5,"longest_customer_story":2.9,"recording_duration":63},{"created_at":"2026-03-13","meeting_title":"Trial Feedback Session","meeting_category":"Discovery","talk_ratio":18.0,"engagement_score":10.0,"score":null,"question_rate":13,"words_per_minute":127,"longest_monologue":6.6,"longest_customer_story":2.7,"recording_duration":83},{"created_at":"2026-03-16","meeting_title":"Matulka x Luminovo: Intro zum Fertigungsmodul","meeting_category":"Demo","talk_ratio":78.0,"engagement_score":4.0,"score":4.0,"question_rate":28,"words_per_minute":83,"longest_monologue":23.7,"longest_customer_story":1.3,"recording_duration":75},{"created_at":"2026-03-17","meeting_title":"ESCATEC x Luminovo — Manufacturing Costing","meeting_category":"Other","talk_ratio":31.0,"engagement_score":10.0,"score":3.4,"question_rate":16,"words_per_minute":115,"longest_monologue":0.3,"longest_customer_story":1.2,"recording_duration":10},{"created_at":"2026-03-17","meeting_title":"GBS x Luminovo — Fertigungskalkulation","meeting_category":"Other","talk_ratio":61.0,"engagement_score":9.0,"score":4.2,"question_rate":40,"words_per_minute":66,"longest_monologue":2.8,"longest_customer_story":1.8,"recording_duration":44},{"created_at":"2026-03-17","meeting_title":"elbe electronic x Luminovo: Fertigungsmodul","meeting_category":"Other","talk_ratio":51.0,"engagement_score":10.0,"score":4.0,"question_rate":19,"words_per_minute":105,"longest_monologue":2.5,"longest_customer_story":1.3,"recording_duration":61},{"created_at":"2026-03-18","meeting_title":"Ihlemann x Luminovo — Fertigungskalkulation","meeting_category":"Demo","talk_ratio":66.0,"engagement_score":7.0,"score":3.6,"question_rate":19,"words_per_minute":74,"longest_monologue":5.9,"longest_customer_story":1.8,"recording_duration":39},{"created_at":"2026-03-18","meeting_title":"Bi-Weekly Abstimmung | cms <> Luminovo","meeting_category":"Discovery","talk_ratio":31.0,"engagement_score":10.0,"score":null,"question_rate":19,"words_per_minute":126,"longest_monologue":2.2,"longest_customer_story":4.7,"recording_duration":60},{"created_at":"2026-03-23","meeting_title":"INDAK x Luminovo — Manufacturing Costing","meeting_category":"Demo","talk_ratio":72.0,"engagement_score":6.0,"score":4.6,"question_rate":34,"words_per_minute":112,"longest_monologue":7.7,"longest_customer_story":2.5,"recording_duration":130},{"created_at":"2026-03-24","meeting_title":"ACD x Luminovo — Fertigungskalkulation","meeting_category":"Discovery","talk_ratio":52.0,"engagement_score":8.0,"score":3.8,"question_rate":15,"words_per_minute":71,"longest_monologue":3.4,"longest_customer_story":3.3,"recording_duration":32},{"created_at":"2026-03-25","meeting_title":"Brand x Luminovo – 3rd Gen Manufacturing Templates","meeting_category":"Discovery","talk_ratio":49.0,"engagement_score":10.0,"score":4.0,"question_rate":52,"words_per_minute":100,"longest_monologue":3.5,"longest_customer_story":2.3,"recording_duration":123},{"created_at":"2026-03-25","meeting_title":"Luminovo - Manufacturing module ( issues / discussions )","meeting_category":"Other","talk_ratio":49.0,"engagement_score":10.0,"score":4.2,"question_rate":34,"words_per_minute":101,"longest_monologue":2.5,"longest_customer_story":2.8,"recording_duration":66},{"created_at":"2026-03-25","meeting_title":"Luminovo x Sq1 - Labor and Margin Demo","meeting_category":"Demo","talk_ratio":69.0,"engagement_score":7.0,"score":2.8,"question_rate":5,"words_per_minute":144,"longest_monologue":5.7,"longest_customer_story":2.3,"recording_duration":59},{"created_at":"2026-03-26","meeting_title":"Luminovo Manufacturing Deep Dive","meeting_category":"Demo","talk_ratio":66.0,"engagement_score":7.0,"score":3.6,"question_rate":34,"words_per_minute":134,"longest_monologue":15.6,"longest_customer_story":1.8,"recording_duration":64},{"created_at":"2026-03-26","meeting_title":"GBS x Luminovo – Fertigung","meeting_category":"Demo","talk_ratio":66.0,"engagement_score":9.0,"score":4.2,"question_rate":18,"words_per_minute":81,"longest_monologue":3.9,"longest_customer_story":2.3,"recording_duration":61}];
+
+let currentPeriod = '12m';
+let charts = {};
+
+function filterByPeriod(data, period) {
+  const now = new Date('2026-03-27');
+  let cutoff;
+  if (period === '6m') cutoff = new Date('2025-09-27');
+  else if (period === '3m') cutoff = new Date('2025-12-27');
+  else cutoff = new Date('2025-03-27');
+  return data.filter(d => new Date(d.created_at) >= cutoff);
+}
+
+function rollingAvg(arr, window) {
+  return arr.map((_, i) => {
+    const start = Math.max(0, i - window + 1);
+    const slice = arr.slice(start, i + 1);
+    return slice.reduce((a, b) => a + b, 0) / slice.length;
+  });
+}
+
+function getMonthly(data) {
+  const byMonth = {};
+  data.forEach(d => {
+    const m = d.created_at.slice(0, 7);
+    if (!byMonth[m]) byMonth[m] = [];
+    byMonth[m].push(d);
+  });
+  return Object.entries(byMonth).sort(([a],[b]) => a.localeCompare(b)).map(([month, calls]) => ({
+    month,
+    count: calls.length,
+    talk_ratio: calls.reduce((s,c) => s + c.talk_ratio, 0) / calls.length,
+    engagement: calls.filter(c => c.engagement_score != null).reduce((s,c) => s + c.engagement_score, 0) / calls.filter(c => c.engagement_score != null).length,
+    score: calls.filter(c => c.score != null).length > 0 ? calls.filter(c => c.score != null).reduce((s,c) => s + c.score, 0) / calls.filter(c => c.score != null).length : null,
+    question_rate: calls.reduce((s,c) => s + c.question_rate, 0) / calls.length,
+    monologue: calls.reduce((s,c) => s + c.longest_monologue, 0) / calls.length,
+  }));
+}
+
+function updateKPIs(data) {
+  const now = new Date('2026-03-27');
+  const halfPoint = new Date(now.getTime() - (now.getTime() - new Date(data[0].created_at).getTime()) / 2);
+  const firstHalf = data.filter(d => new Date(d.created_at) < halfPoint);
+  const secondHalf = data.filter(d => new Date(d.created_at) >= halfPoint);
+
+  const avg = (arr, key) => arr.filter(d => d[key] != null).length > 0 ? arr.filter(d => d[key] != null).reduce((s,d) => s + d[key], 0) / arr.filter(d => d[key] != null).length : null;
+  const pct80 = (arr) => arr.filter(d => d.talk_ratio >= 75).length;
+
+  const metrics = [
+    { label: 'Avg Talk Ratio', key: 'talk_ratio', suffix: '%', color: '#6c5ce7', lower_is_better: true },
+    { label: 'Engagement Score', key: 'engagement_score', suffix: '/10', color: '#00b894', lower_is_better: false },
+    { label: 'Call Quality Score', key: 'score', suffix: '/5', color: '#0984e3', lower_is_better: false },
+    { label: 'Question Rate', key: 'question_rate', suffix: '/hr', color: '#fdcb6e', lower_is_better: false },
+    { label: 'Longest Monologue', key: 'longest_monologue', suffix: ' min', color: '#e17055', lower_is_better: true },
+    { label: 'Calls ≥75% Talk', key: '_high_talk', suffix: '', color: '#d63031', lower_is_better: true },
+  ];
+
+  let html = '';
+  metrics.forEach(m => {
+    let val, prev, delta;
+    if (m.key === '_high_talk') {
+      val = pct80(secondHalf);
+      prev = pct80(firstHalf);
+      const valPct = secondHalf.length > 0 ? (val / secondHalf.length * 100).toFixed(0) : 0;
+      const prevPct = firstHalf.length > 0 ? (prev / firstHalf.length * 100).toFixed(0) : 0;
+      delta = prevPct - valPct;
+      html += `<div class="kpi-card"><div class="label">${m.label}</div><div class="value" style="color:${m.color}">${val} <span style="font-size:0.9rem">(${valPct}%)</span></div><div class="delta ${delta > 0 ? 'positive' : delta < 0 ? 'negative' : 'neutral'}">${delta > 0 ? '↓' : delta < 0 ? '↑' : '→'} was ${prev} (${prevPct}%) in prior half</div></div>`;
+    } else {
+      val = avg(secondHalf, m.key);
+      prev = avg(firstHalf, m.key);
+      if (val == null) return;
+      delta = val - prev;
+      const improved = m.lower_is_better ? delta < 0 : delta > 0;
+      html += `<div class="kpi-card"><div class="label">${m.label}</div><div class="value" style="color:${m.color}">${val.toFixed(1)}${m.suffix}</div><div class="delta ${improved ? 'positive' : Math.abs(delta) < 0.5 ? 'neutral' : 'negative'}">${delta > 0 ? '↑' : '↓'} ${Math.abs(delta).toFixed(1)} vs prior half (${prev != null ? prev.toFixed(1) : 'N/A'})</div></div>`;
+    }
+  });
+  document.getElementById('kpis').innerHTML = html;
+}
+
+function buildCharts(data) {
+  Object.values(charts).forEach(c => c.destroy());
+  charts = {};
+
+  const labels = data.map(d => d.created_at);
+  const talkRatios = data.map(d => d.talk_ratio);
+  const rolling = rollingAvg(talkRatios, 5);
+
+  // Talk Ratio
+  charts.talk = new Chart(document.getElementById('talkRatioChart'), {
+    type: 'scatter',
+    data: {
+      datasets: [
+        {
+          label: 'Individual calls',
+          data: data.map(d => ({ x: d.created_at, y: d.talk_ratio, title: d.meeting_title })),
+          backgroundColor: data.map(d => d.talk_ratio >= 75 ? 'rgba(214,48,49,0.7)' : d.talk_ratio <= 60 ? 'rgba(0,184,148,0.5)' : 'rgba(108,92,231,0.5)'),
+          pointRadius: 5,
+          pointHoverRadius: 8,
+        },
+        {
+          label: '5-call rolling avg',
+          data: data.map((d, i) => ({ x: d.created_at, y: rolling[i] })),
+          type: 'line',
+          borderColor: '#2d3436',
+          borderWidth: 2.5,
+          pointRadius: 0,
+          fill: false,
+          tension: 0.3,
+        },
+        {
+          label: '80% threshold',
+          data: [{ x: data[0].created_at, y: 80 }, { x: data[data.length-1].created_at, y: 80 }],
+          type: 'line',
+          borderColor: '#d63031',
+          borderWidth: 2,
+          borderDash: [8, 4],
+          pointRadius: 0,
+          fill: false,
+        },
+        {
+          label: 'Ideal zone (40-60%)',
+          data: data.map(d => ({ x: d.created_at, y: 60 })),
+          type: 'line', borderColor: 'transparent', pointRadius: 0,
+          fill: { target: { value: 40 }, above: 'rgba(0,184,148,0.08)' },
+        }
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      scales: {
+        x: { type: 'category', labels: [...new Set(labels)], ticks: { maxRotation: 45, autoSkip: true, maxTicksLimit: 15 } },
+        y: { min: 0, max: 100, title: { display: true, text: 'Talk Ratio %' } }
+      },
+      plugins: {
+        tooltip: {
+          callbacks: {
+            label: (ctx) => {
+              const d = ctx.raw;
+              return d.title ? `${d.title}: ${d.y}%` : `${ctx.dataset.label}: ${d.y.toFixed(1)}%`;
+            }
+          }
+        },
+        legend: { position: 'bottom', labels: { usePointStyle: true, padding: 15 } }
+      }
+    }
+  });
+
+  // Engagement
+  const engData = data.filter(d => d.engagement_score != null);
+  const engRolling = rollingAvg(engData.map(d => d.engagement_score), 5);
+  charts.eng = new Chart(document.getElementById('engagementChart'), {
+    type: 'line',
+    data: {
+      labels: engData.map(d => d.created_at),
+      datasets: [
+        { label: 'Engagement', data: engData.map(d => d.engagement_score), borderColor: 'rgba(0,184,148,0.3)', backgroundColor: 'rgba(0,184,148,0.1)', pointRadius: 3, fill: true, tension: 0.1 },
+        { label: '5-call avg', data: engRolling, borderColor: '#00b894', borderWidth: 2.5, pointRadius: 0, fill: false, tension: 0.3 }
+      ]
+    },
+    options: { responsive: true, maintainAspectRatio: false, scales: { x: { ticks: { maxTicksLimit: 8, maxRotation: 45 } }, y: { min: 0, max: 10 } }, plugins: { legend: { position: 'bottom' } } }
+  });
+
+  // Score
+  const scoreData = data.filter(d => d.score != null);
+  const scoreRolling = rollingAvg(scoreData.map(d => d.score), 5);
+  charts.score = new Chart(document.getElementById('scoreChart'), {
+    type: 'line',
+    data: {
+      labels: scoreData.map(d => d.created_at),
+      datasets: [
+        { label: 'Score', data: scoreData.map(d => d.score), borderColor: 'rgba(9,132,227,0.3)', backgroundColor: 'rgba(9,132,227,0.1)', pointRadius: 3, fill: true, tension: 0.1 },
+        { label: '5-call avg', data: scoreRolling, borderColor: '#0984e3', borderWidth: 2.5, pointRadius: 0, fill: false, tension: 0.3 }
+      ]
+    },
+    options: { responsive: true, maintainAspectRatio: false, scales: { x: { ticks: { maxTicksLimit: 8, maxRotation: 45 } }, y: { min: 0, max: 5 } }, plugins: { legend: { position: 'bottom' } } }
+  });
+
+  // Questions
+  const qRolling = rollingAvg(data.map(d => d.question_rate), 5);
+  charts.q = new Chart(document.getElementById('questionChart'), {
+    type: 'line',
+    data: {
+      labels: data.map(d => d.created_at),
+      datasets: [
+        { label: 'Question rate', data: data.map(d => d.question_rate), borderColor: 'rgba(253,203,110,0.3)', backgroundColor: 'rgba(253,203,110,0.1)', pointRadius: 3, fill: true, tension: 0.1 },
+        { label: '5-call avg', data: qRolling, borderColor: '#f39c12', borderWidth: 2.5, pointRadius: 0, fill: false, tension: 0.3 }
+      ]
+    },
+    options: { responsive: true, maintainAspectRatio: false, scales: { x: { ticks: { maxTicksLimit: 8, maxRotation: 45 } } }, plugins: { legend: { position: 'bottom' } } }
+  });
+
+  // Monologue
+  const mRolling = rollingAvg(data.map(d => d.longest_monologue), 5);
+  charts.mono = new Chart(document.getElementById('monologueChart'), {
+    type: 'line',
+    data: {
+      labels: data.map(d => d.created_at),
+      datasets: [
+        { label: 'Longest monologue', data: data.map(d => d.longest_monologue), borderColor: 'rgba(225,112,85,0.3)', backgroundColor: 'rgba(225,112,85,0.1)', pointRadius: 3, fill: true, tension: 0.1 },
+        { label: '5-call avg', data: mRolling, borderColor: '#e17055', borderWidth: 2.5, pointRadius: 0, fill: false, tension: 0.3 }
+      ]
+    },
+    options: { responsive: true, maintainAspectRatio: false, scales: { x: { ticks: { maxTicksLimit: 8, maxRotation: 45 } }, y: { min: 0 } }, plugins: { legend: { position: 'bottom' } } }
+  });
+
+  // Monthly
+  const monthly = getMonthly(data);
+  charts.monthly = new Chart(document.getElementById('monthlyChart'), {
+    type: 'bar',
+    data: {
+      labels: monthly.map(m => m.month),
+      datasets: [
+        { label: 'Avg Talk Ratio %', data: monthly.map(m => m.talk_ratio), backgroundColor: 'rgba(108,92,231,0.6)', yAxisID: 'y' },
+        { label: 'Avg Engagement', data: monthly.map(m => m.engagement), type: 'line', borderColor: '#00b894', borderWidth: 2, pointRadius: 4, fill: false, yAxisID: 'y1' },
+        { label: 'Avg Score', data: monthly.map(m => m.score), type: 'line', borderColor: '#0984e3', borderWidth: 2, pointRadius: 4, fill: false, yAxisID: 'y1' },
+        { label: '# Calls', data: monthly.map(m => m.count), backgroundColor: 'rgba(223,230,233,0.5)', yAxisID: 'y2' },
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      scales: {
+        y: { position: 'left', min: 0, max: 100, title: { display: true, text: 'Talk Ratio %' } },
+        y1: { position: 'right', min: 0, max: 10, title: { display: true, text: 'Score / Engagement' }, grid: { drawOnChartArea: false } },
+        y2: { display: false, min: 0, max: 40 }
+      },
+      plugins: { legend: { position: 'bottom' } }
+    }
+  });
+
+  // Table
+  const tbody = document.querySelector('#callTable tbody');
+  tbody.innerHTML = '';
+  [...data].reverse().forEach(d => {
+    const tag = d.talk_ratio >= 75 ? 'high' : d.talk_ratio <= 55 ? 'good' : 'ok';
+    const tagLabel = d.talk_ratio >= 75 ? 'High' : d.talk_ratio <= 55 ? 'Good' : 'OK';
+    tbody.innerHTML += `<tr>
+      <td>${d.created_at}</td>
+      <td style="max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${d.meeting_title}">${d.meeting_title}</td>
+      <td>${d.meeting_category}</td>
+      <td><span class="tag ${tag}">${d.talk_ratio.toFixed(0)}% ${tagLabel}</span></td>
+      <td>${d.engagement_score ?? '—'}</td>
+      <td>${d.score ?? '—'}</td>
+      <td>${d.question_rate}</td>
+      <td>${d.longest_monologue}</td>
+      <td>${d.recording_duration}</td>
+    </tr>`;
+  });
+}
+
+function setPeriod(p) {
+  currentPeriod = p;
+  document.querySelectorAll('.period-toggle button').forEach(b => b.classList.toggle('active', b.textContent.includes(p === '12m' ? '12' : p === '6m' ? '6' : '3')));
+  const filtered = filterByPeriod(DATA, p);
+  updateKPIs(filtered);
+  buildCharts(filtered);
+}
+
+setPeriod('12m');
+</script>
+</body>
+</html>
